@@ -17,21 +17,16 @@
 use nom::{branch::alt, bytes::complete::tag, combinator::map, IResult, Parser};
 use serde::Serialize;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
 pub enum CellState {
     DeletedTransactionLog = -3,
     DeletedPrimaryFile = -2,
     DeletedPrimaryFileSlack = -1,
+    #[default]
     Allocated = 0,
     ModifiedTransactionLog = 1,
     // All Deleted* values are < 0 for support of `is_deleted()`.
     // Make sure any new Deleted* values follow this pattern.
-}
-
-impl Default for CellState {
-    fn default() -> Self {
-        Self::Allocated
-    }
 }
 
 impl CellState {
