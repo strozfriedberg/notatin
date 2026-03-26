@@ -167,7 +167,7 @@ fn process_folder(
     skip_logs: bool,
     output_type: OutputType,
 ) -> Result<(), Error> {
-    let reg_files = vec![
+    let reg_files = [
         "sam",
         "security",
         "software",

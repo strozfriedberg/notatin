@@ -158,7 +158,7 @@ fn process_folders<T>(
 where
     T: AsRef<Path> + std::convert::AsRef<std::ffi::OsStr>,
 {
-    let reg_files = vec![
+    let reg_files = [
         "sam",
         "security",
         "software",
