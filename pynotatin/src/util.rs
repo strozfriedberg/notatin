@@ -18,7 +18,7 @@
 use log::{Level, Log, Metadata, Record, SetLoggerError};
 use std::{cmp::Ordering, fs::File, io::BufReader};
 
-use chrono::{DateTime, Datelike, Timelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Datelike, Timelike, Utc};
 use notatin::file_info::ReadSeek;
 use pyo3::prelude::*;
 use pyo3::types::PyDateTime;
@@ -89,11 +89,7 @@ fn date_splitter(date: &DateTime<Utc>) -> (i64, u32) {
 fn round_to_usec_half_even(date: &DateTime<Utc>) -> DateTime<Utc> {
     let (unix_time, micros) = date_splitter(date);
 
-    DateTime::<Utc>::from_utc(
-        NaiveDateTime::from_timestamp_opt(unix_time, micros * 1_000)
-            .expect("impossible"),
-        Utc
-    )
+    DateTime::<Utc>::from_timestamp(unix_time, micros * 1_000).expect("impossible")
 }
 
 pub fn date_to_pyobject(date: &DateTime<Utc>) -> PyResult<Py<PyAny>> {
