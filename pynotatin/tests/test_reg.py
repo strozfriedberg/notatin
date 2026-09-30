@@ -17,6 +17,7 @@
 
 import datetime
 import decimal
+import io
 
 import pytest
 
@@ -264,3 +265,86 @@ def test_value_decode(sample_parser3):
         assert value.name == "ArcHistory"
         val = value.decode(PyNotatinDecodeFormat.utf16_multiple, 0).content
         assert val == ['NAS_requested_data.7z', 'BlackHarrier_D7_i686_FDE_20141219.dd.7z', 'BlackHarrier_D7_amd64_20141217.7z', 'BlackHarrier_D7_amd64_FDE_20141217.7z', 'C:\\Users\\jmroberts\\Desktop\\USB_Research\\IEF.zip', 'Company_Report_10222013.vir.zip', 'LYNC.7z', 'viruses.zip', 'ALLDATA.txt.bz2']
+def test_parser_from_path(sample_parser):
+    parser = PyNotatinParser(str(sample_parser))
+    keys = 0
+    for key in parser.reg_keys():
+        keys += 1
+    assert keys == 2853
+
+def test_builder_from_paths(sample_parser2):
+    builder = PyNotatinParserBuilder(str(sample_parser2))
+    builder.with_transaction_log(str(test_directory / "system.log1"))
+    builder.with_transaction_log(str(test_directory / "system.log2"))
+    builder.recover_deleted(True)
+    parser = builder.build()
+    keys = 0
+    values = 0
+    for key in parser.reg_keys():
+        keys += 1
+        for value in key.values():
+            values += 1
+    assert keys == 45618
+    assert values == 108422
+
+def test_root(sample_parser):
+    with open(sample_parser, "rb") as m:
+        parser = PyNotatinParser(m)
+        root = parser.root()
+        assert root.path == "\\CsiTool-CreateHive-{00000000-0000-0000-0000-000000000000}"
+        assert root.number_of_sub_keys == 10
+        assert root.number_of_key_values == 0
+
+def test_get_parent(sample_parser):
+    with open(sample_parser, "rb") as m:
+        parser = PyNotatinParser(m)
+        key = parser.open("Control Panel\\Accessibility")
+        parent = parser.get_parent(key)
+        assert parent.path == "\\CsiTool-CreateHive-{00000000-0000-0000-0000-000000000000}\\Control Panel"
+        with pytest.raises(RuntimeError):
+            parser.get_parent(parser.root())
+
+def test_key_counts(sample_parser):
+    with open(sample_parser, "rb") as m:
+        parser = PyNotatinParser(m)
+        key = parser.open("Control Panel")
+        assert key.number_of_sub_keys == 14
+        assert key.number_of_key_values == 0
+        key = parser.open("Control Panel\\Accessibility")
+        assert key.number_of_sub_keys == 13
+        assert key.number_of_key_values == 2
+
+def test_iterate_key(sample_parser):
+    with open(sample_parser, "rb") as m:
+        parser = PyNotatinParser(m)
+        key = parser.open("Control Panel\\Accessibility")
+        assert [value.name for value in key] == ["MessageDuration", "MinimumHitRadius"]
+
+def test_missing_lookups(sample_parser):
+    with open(sample_parser, "rb") as m:
+        parser = PyNotatinParser(m)
+        assert parser.open("No\\Such\\Key") is None
+        key = parser.open("Control Panel\\Accessibility")
+        assert key.value("nope") is None
+        assert key.find_key(parser, "nope") is None
+
+def test_next_not_supported(sample_parser):
+    with open(sample_parser, "rb") as m:
+        parser = PyNotatinParser(m)
+        with pytest.raises(NotImplementedError):
+            next(parser)
+        with pytest.raises(NotImplementedError):
+            next(parser.root())
+
+def test_parser_single_use(sample_parser):
+    with open(sample_parser, "rb") as m:
+        parser = PyNotatinParser(m)
+        parser.reg_keys()
+        with pytest.raises(RuntimeError, match="can only be used once"):
+            parser.reg_keys()
+
+def test_invalid_input():
+    with pytest.raises(RuntimeError):
+        PyNotatinParser(io.BytesIO(b"not a hive" * 100))
+    with pytest.raises(FileNotFoundError):
+        PyNotatinParser(str(test_directory / "does_not_exist"))

@@ -39,7 +39,7 @@ pub struct PyNotatinParser {
 #[pymethods]
 impl PyNotatinParser {
     #[new]
-    fn new(path_or_file_like: PyObject) -> PyResult<Self> {
+    fn new(path_or_file_like: Py<PyAny>) -> PyResult<Self> {
         let parser = ParserBuilder::from_file(FileOrFileLike::to_read_seek(&path_or_file_like)?)
             .build()
             .map_err(PyNotatinError)?;
@@ -72,7 +72,7 @@ impl PyNotatinParser {
         slf.reg_keys()
     }
 
-fn __next__(_slf: PyRefMut<Self>) -> PyResult<Option<PyObject>> {
+fn __next__(_slf: PyRefMut<Self>) -> PyResult<Option<Py<PyAny>>> {
         Err(PyErr::new::<PyNotImplementedError, _>("Using `next()` over `PyNotatinParser` is not supported. Try iterating over `PyNotatinParser(...).reg_keys()`"))
     }
 }
@@ -85,7 +85,7 @@ impl PyNotatinParser {
         match &mut self.inner {
             Some(parser) => match func(parser) {
                 Ok(key) => match key {
-                    Some(key) => Python::with_gil(|py| {
+                    Some(key) => Python::attach(|py| {
                         Ok(PyNotatinKey::from_cell_key_node(py, key).ok())
                     }),
                     _ => Ok(None)
@@ -98,7 +98,7 @@ impl PyNotatinParser {
 
     /// Returns an iterator that yields reg keys as Python objects
     fn reg_keys_iterator(&mut self) -> PyResult<Py<PyNotatinKeysIterator>> {
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let inner = match self.inner.take() {
                 Some(inner) => inner,
                 None => {
@@ -121,15 +121,15 @@ impl PyNotatinParser {
 
 #[pyclass]
 pub struct PyNotatinParserBuilder {
-    pub primary_file: PyObject,
+    pub primary_file: Py<PyAny>,
     pub recover_deleted: bool,
-    pub transaction_logs: Vec<PyObject>,
+    pub transaction_logs: Vec<Py<PyAny>>,
 }
 
 #[pymethods]
 impl PyNotatinParserBuilder {
     #[new]
-    fn new(path_or_file_like: PyObject) -> PyResult<Self> {
+    fn new(path_or_file_like: Py<PyAny>) -> PyResult<Self> {
         Ok(PyNotatinParserBuilder {
             primary_file: path_or_file_like,
             recover_deleted: false,
@@ -142,7 +142,7 @@ impl PyNotatinParserBuilder {
         Ok(())
     }
 
-    pub fn with_transaction_log(&mut self, log: PyObject) -> PyResult<()> {
+    pub fn with_transaction_log(&mut self, log: Py<PyAny>) -> PyResult<()> {
         self.transaction_logs.push(log);
         Ok(())
     }
@@ -167,15 +167,15 @@ pub struct PyNotatinKeysIterator {
 }
 
 impl PyNotatinKeysIterator {
-    pub(crate) fn reg_key_to_pyobject(reg_key: CellKeyNode, py: Python) -> PyObject {
-        match PyNotatinKey::from_cell_key_node(py, reg_key).map(|entry| entry.to_object(py)) {
-            Ok(py_reg_key) => py_reg_key,
-            Err(e) => e.to_object(py),
+    pub(crate) fn reg_key_to_pyobject(reg_key: CellKeyNode, py: Python) -> Py<PyAny> {
+        match PyNotatinKey::from_cell_key_node(py, reg_key) {
+            Ok(py_reg_key) => py_reg_key.into_any(),
+            Err(e) => e.into_value(py).into_any(),
         }
     }
 
-    fn next(&mut self) -> Option<PyObject> {
-        Python::with_gil(|py| {
+    fn next(&mut self) -> Option<Py<PyAny>> {
+        Python::attach(|py| {
             self.inner
                 .next_key_preorder(&mut self.iterator_context)
                 .map(|key| Self::reg_key_to_pyobject(key, py))
@@ -188,15 +188,15 @@ impl PyNotatinKeysIterator {
     fn __iter__(slf: PyRefMut<Self>) -> PyResult<Py<PyNotatinKeysIterator>> {
         Ok(slf.into())
     }
-    fn __next__(mut slf: PyRefMut<Self>) -> PyResult<Option<PyObject>> {
+    fn __next__(mut slf: PyRefMut<Self>) -> PyResult<Option<Py<PyAny>>> {
         Ok(slf.next())
     }
 }
 
 /// Parses a windows registry file.
 #[pymodule]
-fn notatin(py: Python, m: &PyModule) -> PyResult<()> {
-    init_logging(py).ok();
+fn notatin(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    init_logging(m.py()).ok();
 
     m.add_class::<PyNotatinParserBuilder>()?;
     m.add_class::<PyNotatinParser>()?;

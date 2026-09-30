@@ -22,13 +22,13 @@ use crate::py_notatin_value::PyNotatinValue;
 use crate::util::date_to_pyobject;
 use notatin::{cell_key_node::CellKeyNode, cell_key_value::CellKeyValue};
 use pyo3::exceptions::PyNotImplementedError;
-use pyo3::{Py, PyResult, Python};
+use pyo3::{IntoPyObjectExt, Py, PyResult, Python};
 
 #[pyclass(subclass)]
 pub struct PyNotatinKey {
     pub(crate) inner: CellKeyNode,
     #[pyo3(get)]
-    pub last_key_written_date_and_time: PyObject,
+    pub last_key_written_date_and_time: Py<PyAny>,
 }
 
 #[pymethods]
@@ -47,7 +47,7 @@ impl PyNotatinKey {
     /// Returns an option with the requested value, or None.
     fn value(&mut self, name: &str) -> Option<Py<PyNotatinValue>> {
         match self.inner.get_value(name) {
-            Some(value) => Python::with_gil(|py| {
+            Some(value) => Python::attach(|py| {
                 PyNotatinValue::from_cell_key_value(py, value).ok()
             }),
             _ => None
@@ -65,7 +65,7 @@ impl PyNotatinKey {
     fn find_key(&mut self, parser: &mut PyNotatinParser, path: &str) -> Option<Py<PyNotatinKey>> {
         match &mut parser.inner {
             Some(parser) => match self.inner.get_sub_key_by_path(parser, path) {
-                Some(key) => Python::with_gil(|py| {
+                Some(key) => Python::attach(|py| {
                     PyNotatinKey::from_cell_key_node(py, key).ok()
                 }),
                 _ => None
@@ -79,8 +79,8 @@ impl PyNotatinKey {
     ///
     /// Returns the name of the key
     #[getter]
-    pub fn name(&self, py: Python) -> PyObject {
-        self.inner.key_name.to_object(py)
+    pub fn name(&self, py: Python) -> PyResult<Py<PyAny>> {
+        (&self.inner.key_name).into_py_any(py)
     }
 
     /// path(self, /)
@@ -88,8 +88,8 @@ impl PyNotatinKey {
     ///
     /// Returns the path of the key
     #[getter]
-    pub fn path(&self, py: Python) -> PyObject {
-        self.inner.path.to_object(py)
+    pub fn path(&self, py: Python) -> PyResult<Py<PyAny>> {
+        (&self.inner.path).into_py_any(py)
     }
 
     /// pretty_path(self, /)
@@ -97,8 +97,8 @@ impl PyNotatinKey {
     ///
     /// Returns the pretty path (no root object) of the key
     #[getter]
-    pub fn pretty_path(&self, py: Python) -> PyObject {
-        self.inner.get_pretty_path().to_object(py)
+    pub fn pretty_path(&self, py: Python) -> PyResult<Py<PyAny>> {
+        self.inner.get_pretty_path().into_py_any(py)
     }
 
     /// number_of_sub_keys(self, /)
@@ -106,8 +106,8 @@ impl PyNotatinKey {
     ///
     /// Returns the number of sub keys
     #[getter]
-    pub fn number_of_sub_keys(&self, py: Python) -> PyObject {
-        self.inner.detail.number_of_sub_keys().to_object(py)
+    pub fn number_of_sub_keys(&self, py: Python) -> PyResult<Py<PyAny>> {
+        self.inner.detail.number_of_sub_keys().into_py_any(py)
     }
 
     /// number_of_key_values(self, /)
@@ -115,15 +115,15 @@ impl PyNotatinKey {
     ///
     /// Returns the number of key values
     #[getter]
-    pub fn number_of_key_values(&self, py: Python) -> PyObject {
-        self.inner.detail.number_of_key_values().to_object(py)
+    pub fn number_of_key_values(&self, py: Python) -> PyResult<Py<PyAny>> {
+        self.inner.detail.number_of_key_values().into_py_any(py)
     }
 
     fn __iter__(mut slf: PyRefMut<Self>) -> PyResult<Py<PyNotatinValuesIterator>> {
         slf.values()
     }
 
-    fn __next__(_slf: PyRefMut<Self>) -> PyResult<Option<PyObject>> {
+    fn __next__(_slf: PyRefMut<Self>) -> PyResult<Option<Py<PyAny>>> {
         Err(PyErr::new::<PyNotImplementedError, _>("Using `next()` over `PyNotatinKey` is not supported. Try iterating over `PyNotatinKey(...).values() or PyNotatinKey(...).sub_keys()`"))
     }
 }
@@ -145,7 +145,7 @@ impl PyNotatinKey {
     }
 
     fn reg_values_iterator(&mut self) -> PyResult<Py<PyNotatinValuesIterator>> {
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             Py::new(
                 py,
                 PyNotatinValuesIterator {
@@ -160,7 +160,7 @@ impl PyNotatinKey {
         &mut self,
         parser: &mut PyNotatinParser,
     ) -> PyResult<Py<PyNotatinSubKeysIterator>> {
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             self.inner.init_sub_key_iter();
             match &mut parser.inner {
                 Some(parser) => {
@@ -187,15 +187,15 @@ pub struct PyNotatinValuesIterator {
 }
 
 impl PyNotatinValuesIterator {
-    pub(crate) fn reg_value_to_pyobject(reg_value: CellKeyValue, py: Python) -> PyObject {
-        match PyNotatinValue::from_cell_key_value(py, reg_value).map(|entry| entry.to_object(py)) {
-            Ok(py_reg_value) => py_reg_value,
-            Err(e) => e.to_object(py),
+    pub(crate) fn reg_value_to_pyobject(reg_value: CellKeyValue, py: Python) -> Py<PyAny> {
+        match PyNotatinValue::from_cell_key_value(py, reg_value) {
+            Ok(py_reg_value) => py_reg_value.into_any(),
+            Err(e) => e.into_value(py).into_any(),
         }
     }
 
-    fn next(&mut self) -> Option<PyObject> {
-        Python::with_gil(|py| {
+    fn next(&mut self) -> Option<Py<PyAny>> {
+        Python::attach(|py| {
             match self.inner.next_value(self.sub_values_iter_index) {
                 Some((value, sub_values_iter_index)) => {
                     self.sub_values_iter_index = sub_values_iter_index;
@@ -214,8 +214,8 @@ pub struct PyNotatinSubKeysIterator {
 }
 
 impl PyNotatinSubKeysIterator {
-    fn next(&mut self) -> Option<PyObject> {
-        Python::with_gil(|py| {
+    fn next(&mut self) -> Option<Py<PyAny>> {
+        Python::attach(|py| {
             match self.sub_keys.get(self.index) {
                 Some(key) => {
                     self.index += 1;
@@ -233,7 +233,7 @@ impl PyNotatinValuesIterator {
         Ok(slf.into())
     }
 
-    fn __next__(mut slf: PyRefMut<Self>) -> PyResult<Option<PyObject>> {
+    fn __next__(mut slf: PyRefMut<Self>) -> PyResult<Option<Py<PyAny>>> {
         Ok(slf.next())
     }
 }
@@ -244,7 +244,7 @@ impl PyNotatinSubKeysIterator {
         Ok(slf.into())
     }
 
-    fn __next__(mut slf: PyRefMut<Self>) -> PyResult<Option<PyObject>> {
+    fn __next__(mut slf: PyRefMut<Self>) -> PyResult<Option<Py<PyAny>>> {
         Ok(slf.next())
     }
 }
