@@ -23,7 +23,7 @@ use notatin::{
     cell_key_value::CellKeyValue,
     cell_value::{CellValue, DecodableValue, DecodeFormat},
 };
-use pyo3::{Py, PyResult, Python};
+use pyo3::{IntoPyObjectExt, Py, PyResult, Python};
 
 #[pyclass(subclass)]
 /// Returns an instance of a cell value.
@@ -35,30 +35,31 @@ pub struct PyNotatinValue {
 impl PyNotatinValue {
     #[getter]
     /// Returns the value as bytes
-    pub fn value(&self, py: Python) -> PyObject {
+    pub fn value(&self, py: Python) -> Py<PyAny> {
         pyo3::types::PyBytes::new(py, &self.inner.detail.value_bytes().unwrap_or_default())
-            .to_object(py)
+            .into_any()
+            .unbind()
     }
 
     #[getter]
-    pub fn pretty_name(&self, py: Python) -> PyObject {
-        self.inner.get_pretty_name().to_object(py)
+    pub fn pretty_name(&self, py: Python) -> PyResult<Py<PyAny>> {
+        self.inner.get_pretty_name().into_py_any(py)
     }
 
     #[getter]
-    pub fn name(&self, py: Python) -> PyObject {
-        self.inner.detail.value_name().to_object(py)
+    pub fn name(&self, py: Python) -> PyResult<Py<PyAny>> {
+        self.inner.detail.value_name().into_py_any(py)
     }
 
     #[getter]
     /// Returns the data type as an integer
-    pub fn raw_data_type(&self, py: Python) -> PyObject {
-        self.inner.detail.data_type_raw().to_object(py)
+    pub fn raw_data_type(&self, py: Python) -> PyResult<Py<PyAny>> {
+        self.inner.detail.data_type_raw().into_py_any(py)
     }
 
     #[getter]
     /// Returns the value as typed data
-    pub fn content(&self, py: Python) -> Option<PyObject> {
+    pub fn content(&self, py: Python) -> PyResult<Option<Py<PyAny>>> {
         let (content, _) = self.inner.get_content();
         Self::prepare_content(py, &content)
     }
@@ -99,23 +100,23 @@ impl PyNotatinValue {
     }
 
     /// Returns typed data based upon the values's data_type
-    pub(crate) fn prepare_content(py: Python, content: &CellValue) -> Option<PyObject> {
-        match content {
-            CellValue::String(content) => Some(content.to_object(py)),
-            CellValue::I32(content) => Some(content.to_object(py)),
-            CellValue::U32(content) => Some(content.to_object(py)),
-            CellValue::U64(content) => Some(content.to_object(py)),
-            CellValue::I64(content) => Some(content.to_object(py)),
-            CellValue::MultiString(content) => Some(content.to_object(py)),
+    pub(crate) fn prepare_content(py: Python, content: &CellValue) -> PyResult<Option<Py<PyAny>>> {
+        Ok(match content {
+            CellValue::String(content) => Some(content.into_py_any(py)?),
+            CellValue::I32(content) => Some(content.into_py_any(py)?),
+            CellValue::U32(content) => Some(content.into_py_any(py)?),
+            CellValue::U64(content) => Some(content.into_py_any(py)?),
+            CellValue::I64(content) => Some(content.into_py_any(py)?),
+            CellValue::MultiString(content) => Some(content.into_py_any(py)?),
             CellValue::Binary(content) => {
-                Some(pyo3::types::PyBytes::new(py, content).to_object(py))
+                Some(pyo3::types::PyBytes::new(py, content).into_any().unbind())
             }
             _ => None,
-        }
+        })
     }
 
     fn versions_iterator(&mut self) -> PyResult<Py<PyNotatinValueVersionsIterator>> {
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             Py::new(
                 py,
                 PyNotatinValueVersionsIterator {
@@ -134,8 +135,8 @@ pub struct PyNotatinValueVersionsIterator {
 }
 
 impl PyNotatinValueVersionsIterator {
-    fn next(&mut self) -> Option<PyObject> {
-        Python::with_gil(|py| {
+    fn next(&mut self) -> Option<Py<PyAny>> {
+        Python::attach(|py| {
             match self.versions.get(self.index) {
                 Some(value) => {
                     self.index += 1;
@@ -156,7 +157,7 @@ impl PyNotatinValueVersionsIterator {
         Ok(slf.into())
     }
 
-    fn __next__(mut slf: PyRefMut<Self>) -> PyResult<Option<PyObject>> {
+    fn __next__(mut slf: PyRefMut<Self>) -> PyResult<Option<Py<PyAny>>> {
         Ok(slf.next())
     }
 }
@@ -253,16 +254,16 @@ mod tests {
             .detail
             .set_value_bytes(&Some(vec![53, 0, 46, 0, 48, 0, 0, 0]), 0);
 
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let content: std::result::Result<String, pyo3::PyErr> =
-                py_reg_value.content(py).unwrap().extract(py);
+                py_reg_value.content(py).unwrap().unwrap().extract(py);
             assert_eq!(content.unwrap(), "5.0".to_string());
         })
     }
 
     #[test]
     fn test_decode_content() -> Result<(), PyErr> {
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let mut lznt1_file = File::open("../test_data/lznt1_buffer").unwrap();
             let mut lznt1_buffer = Vec::new();
             lznt1_file.read_to_end(&mut lznt1_buffer).unwrap();
@@ -305,7 +306,7 @@ mod tests {
             let decoded_value = py_notatin_value
                 .decode(py, &PyNotatinDecodeFormat::lznt1(), 8)?
                 .extract::<PyNotatinContent>(py)?
-                .content(py)
+                .content(py)?
                 .unwrap()
                 .extract::<Vec<u8>>(py)?;
 
@@ -322,7 +323,7 @@ mod tests {
             let decoded_value = py_notatin_content
                 .decode(py, &PyNotatinDecodeFormat::lznt1(), 8)?
                 .extract::<PyNotatinContent>(py)?
-                .content(py)
+                .content(py)?
                 .unwrap()
                 .extract::<Vec<u8>>(py)?;
             assert_eq!(lznt1_decoded_buffer, decoded_value);
@@ -332,7 +333,7 @@ mod tests {
                 .extract::<PyNotatinContent>(py)?
                 .decode(py, &PyNotatinDecodeFormat::utf16_multiple(), 1860)?
                 .extract::<PyNotatinContent>(py)?
-                .content(py)
+                .content(py)?
                 .unwrap()
                 .extract::<Vec<String>>(py)?;
             let expected_output = vec![
@@ -354,7 +355,7 @@ mod tests {
                 .extract::<PyNotatinContent>(py)?
                 .decode(py, &PyNotatinDecodeFormat::utf16(), 1860)?
                 .extract::<PyNotatinContent>(py)?
-                .content(py)
+                .content(py)?
                 .unwrap()
                 .extract::<String>(py)?;
             let expected_output = r"\DEVICE\HARDDISKVOLUME2\WINDOWS\SYSTEM32\CSRSS.EXE".to_string();
@@ -371,7 +372,7 @@ mod tests {
             let decoded_value = py_notatin_content
                 .decode(py, &PyNotatinDecodeFormat::utf16_multiple(), 0)?
                 .extract::<PyNotatinContent>(py)?
-                .content(py)
+                .content(py)?
                 .unwrap()
                 .extract::<Vec<String>>(py)?;
             let expected_output = vec![
@@ -398,7 +399,7 @@ mod tests {
             let decoded_value = py_notatin_content
                 .decode(py, &PyNotatinDecodeFormat::utf16(), 0)?
                 .extract::<PyNotatinContent>(py)?
-                .content(py)
+                .content(py)?
                 .unwrap()
                 .extract::<String>(py)?;
             let expected_output = "NAS_requested_data.7z".to_string();
@@ -410,7 +411,7 @@ mod tests {
             let decoded_value = py_notatin_content
                 .decode(py, &PyNotatinDecodeFormat::rot13(), 0)?
                 .extract::<PyNotatinContent>(py)?
-                .content(py)
+                .content(py)?
                 .unwrap()
                 .extract::<String>(py)?;
             let expected_output = "Notatin unit test.".to_string();

@@ -21,7 +21,7 @@ use pyo3::prelude::*;
 use notatin::cell_value::{CellValue, DecodableValue};
 use pyo3::{Py, PyResult, Python};
 
-#[pyclass]
+#[pyclass(from_py_object)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PyNotatinContent {
     pub inner: CellValue,
@@ -30,7 +30,7 @@ pub struct PyNotatinContent {
 #[pymethods]
 impl PyNotatinContent {
     #[getter]
-    pub fn content(&self, py: Python) -> Option<PyObject> {
+    pub fn content(&self, py: Python) -> PyResult<Option<Py<PyAny>>> {
         PyNotatinValue::prepare_content(py, &self.inner)
     }
 

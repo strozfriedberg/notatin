@@ -20,7 +20,7 @@ use std::{cmp::Ordering, fs::File, io::BufReader};
 
 use chrono::{DateTime, Datelike, Timelike, NaiveDateTime, Utc};
 use notatin::file_info::ReadSeek;
-use pyo3::{PyObject, PyResult, Python, ToPyObject};
+use pyo3::prelude::*;
 use pyo3::types::PyDateTime;
 use pyo3_file::PyFileLikeObject;
 
@@ -36,23 +36,23 @@ pub enum FileOrFileLike {
 }
 
 impl FileOrFileLike {
-    pub fn from_pyobject(path_or_file_like: PyObject) -> PyResult<FileOrFileLike> {
-        Python::with_gil(|py| {
+    pub fn from_pyobject(path_or_file_like: Py<PyAny>) -> PyResult<FileOrFileLike> {
+        Python::attach(|py| {
             // is a path
-            if let Ok(s) = path_or_file_like.extract(py) {
+            if let Ok(s) = path_or_file_like.extract::<String>(py) {
                 return Ok(FileOrFileLike::File(s));
             }
 
             // We only need read + seek
-            match PyFileLikeObject::with_requirements(path_or_file_like, true, false, true) {
+            match PyFileLikeObject::with_requirements(path_or_file_like, true, false, true, false) {
                 Ok(f) => Ok(FileOrFileLike::FileLike(f)),
                 Err(e) => Err(e),
             }
         })
     }
 
-    pub(crate) fn to_read_seek(path_or_file_like: &PyObject) -> PyResult<Box<dyn ReadSeek + Send>> {
-        match FileOrFileLike::from_pyobject(path_or_file_like.clone())? {
+    pub(crate) fn to_read_seek(path_or_file_like: &Py<PyAny>) -> PyResult<Box<dyn ReadSeek + Send>> {
+        match FileOrFileLike::from_pyobject(Python::attach(|py| path_or_file_like.clone_ref(py)))? {
             FileOrFileLike::File(s) => {
                 let file = File::open(s)?;
                 let reader = BufReader::with_capacity(4096, file);
@@ -96,10 +96,10 @@ fn round_to_usec_half_even(date: &DateTime<Utc>) -> DateTime<Utc> {
     )
 }
 
-pub fn date_to_pyobject(date: &DateTime<Utc>) -> PyResult<PyObject> {
+pub fn date_to_pyobject(date: &DateTime<Utc>) -> PyResult<Py<PyAny>> {
     let rounded_date = round_to_usec_half_even(date);
 
-    Python::with_gil(|py| {
+    Python::attach(|py| {
         PyDateTime::new(
             py,
             rounded_date.year(),
@@ -111,7 +111,7 @@ pub fn date_to_pyobject(date: &DateTime<Utc>) -> PyResult<PyObject> {
             rounded_date.timestamp_subsec_micros(),
             None,
         )
-        .map(|dt| dt.to_object(py))
+        .map(|dt| dt.into_any().unbind())
     })
 }
 
@@ -119,7 +119,7 @@ pub fn date_to_pyobject(date: &DateTime<Utc>) -> PyResult<PyObject> {
 /// A logger that prints all messages with a readable output format.
 struct PyLogger {
     level: Level,
-    warnings_module: PyObject,
+    warnings_module: Py<PyAny>,
 }
 
 impl Log for PyLogger {
@@ -131,7 +131,7 @@ impl Log for PyLogger {
         if self.enabled(record.metadata()) {
             if let Level::Warn = self.level {
                 let level_string = record.level().to_string();
-                Python::with_gil(|py| {
+                Python::attach(|py| {
 
                     let message = format!(
                         "{:<5} [{}] {}",
@@ -155,7 +155,8 @@ pub fn init_logging(py: Python) -> Result<(), SetLoggerError> {
     let warnings = py
         .import("warnings")
         .expect("python to have warning module")
-        .to_object(py);
+        .into_any()
+        .unbind();
 
     let logger = PyLogger {
         level: Level::Warn,
@@ -207,12 +208,12 @@ mod tests {
             ("2020-09-29T17:38:04.1234567Z", (2020, 9, 29, 17, 38, 4, 123457)),
             ("2020-12-31T23:59:59.9999995Z", (2021, 1, 1, 0, 0, 0, 0)),
         ];
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             for (test, (y, mo, d, h, min, s, us)) in tests {
                 let dt = DateTime::parse_from_rfc3339(test).unwrap().with_timezone(&Utc);
 
                 let po = date_to_pyobject(&dt).unwrap();
-                let pdt = po.as_ref(py).extract::<&PyDateTime>().unwrap();
+                let pdt = po.bind(py).cast::<PyDateTime>().unwrap();
 
                 assert_eq!(pdt.get_year(), y);
                 assert_eq!(pdt.get_month(), mo);
