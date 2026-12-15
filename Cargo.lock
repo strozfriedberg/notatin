@@ -672,7 +672,7 @@ dependencies = [
 
 [[package]]
 name = "notatin"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "bitflags 2.9.2",
  "blake3",
