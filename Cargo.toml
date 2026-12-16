@@ -1,8 +1,9 @@
 [package]
 name = "notatin"
-version = "1.0.1"
+version = "1.0.2"
 authors = ["Kimberly Stone <kimberly.stone@levelblue.com>", "Joel Uckelman <juckelman@strozfriedberg.co.uk>"]
 edition = "2018"
+rust-version = "1.87"
 license = "Apache-2.0"
 description = "Notatin is a Rust library for parsing offline Windows Registry files."
 repository = "https://github.com/strozfriedberg/notatin"
@@ -38,7 +39,7 @@ xlsxwriter = { version = "0.6", optional = true }
 
 
 [dependencies.chrono]
-version = ">=0.4.27"
+version = "0.4.27"
 features = ["serde"]
 
 

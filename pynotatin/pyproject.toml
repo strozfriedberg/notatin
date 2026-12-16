@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "pynotatin"
-version = "1.0.1"
+version = "1.1.0"
 authors = ["kimberly.stone <kimberly.stone@levelblue.com>"]
 description = "Python bindings for notatin"
 
