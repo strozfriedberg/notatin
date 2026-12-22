@@ -69,13 +69,6 @@ path = "benches/my_benchmark.rs"
 harness = false
 
 
-# libxlsxwriter-sys 1.1.7 selects its Windows-only C sources with cfg!(windows),
-# which is the build host, so it cannot be cross-compiled to Windows from Linux.
-# The vendored copy is upstream 1.1.7 with build.rs checking CARGO_CFG_TARGET_OS.
-[patch.crates-io]
-libxlsxwriter-sys = { path = "vendor/libxlsxwriter-sys" }
-
-
 [profile.optimized]
 inherits = "release"
 lto = true
