@@ -21,6 +21,12 @@
 - `CellState` uses `#[derive(Default)]`; `LogEntry::calc_hash2` uses a stack array instead of a `Vec`.
 - `escape_string`, `sanitize_for_xml_1_0`, `sanitize_cell` return `Cow<'_, str>` (explicit lifetime, no API change).
 
+#### Binaries (`reg_dump`, `reg_compare`)
+
+- `--version` reports the crate version from `Cargo.toml` instead of a hardcoded string.
+- `scripts/build-release.sh` builds both binaries for Linux and Windows (cross-compiled with cargo-xwin) using the new `optimized` profile.
+- `libxlsxwriter-sys` is vendored with a one-line `build.rs` fix so it cross-compiles to Windows; upstream gates its Windows sources on the build host instead of the target.
+
 ### pynotatin (Python bindings)
 
 #### Breaking
