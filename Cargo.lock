@@ -580,6 +580,8 @@ dependencies = [
 [[package]]
 name = "libxlsxwriter-sys"
 version = "1.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6dd2753d56c22afb5bbd4fa33f8c47288a5cb57e16870eda33b21016d8c44672"
 dependencies = [
  "bindgen",
  "cc",

@@ -24,8 +24,7 @@
 #### Binaries (`reg_dump`, `reg_compare`)
 
 - `--version` reports the crate version from `Cargo.toml` instead of a hardcoded string.
-- `scripts/build-release.sh` builds both binaries for Linux and Windows (cross-compiled with cargo-xwin) using the new `optimized` profile.
-- `libxlsxwriter-sys` is vendored with a one-line `build.rs` fix so it cross-compiles to Windows; upstream gates its Windows sources on the build host instead of the target.
+- `scripts/build-release.sh` builds both binaries for the host platform with the new `optimized` profile (LTO, stripped). Run it on Linux and on Windows to produce both sets.
 
 ### pynotatin (Python bindings)
 
